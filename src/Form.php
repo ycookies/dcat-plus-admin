@@ -36,6 +36,7 @@ use Symfony\Component\HttpFoundation\Response;
  * @method Field\Checkbox checkbox($column, $label = '')
  * @method Field\Radio radio($column, $label = '')
  * @method Field\Select select($column, $label = '')
+ * @method Field\SelectTabs selectTabs($column, $label = '')
  * @method Field\MultipleSelect multipleSelect($column, $label = '')
  * @method Field\Textarea textarea($column, $label = '')
  * @method Field\Hidden hidden($column, $label = '')
@@ -150,6 +151,7 @@ class Form implements Renderable {
         'radio'               => Field\Radio::class,
         'rate'                => Field\Rate::class,
         'select'              => Field\Select::class,
+        'selectTabs'          => Field\SelectTabs::class,
         'slider'              => Field\Slider::class,
         'switch'              => Field\SwitchField::class,
         'text'                => Field\Text::class,
