@@ -194,7 +194,10 @@ $control.on('click', function () {
 
 $tabs.on('click', '.stb-tab', function () {
     $search.val('');
-    renderGroup(Number($(this).attr('data-gi')));
+    // 重渲染必须延后到本次 click 冒泡结束：同步执行会替换掉正在派发事件的 tab 节点，
+    // 事件冒泡到 document 时 e.target 已成孤儿节点，document 关闭器 closest 判定失败误关面板
+    var gi = Number($(this).attr('data-gi'));
+    setTimeout(function () { renderGroup(gi); }, 0);
 });
 
 $search.on('input', function () {
@@ -221,7 +224,9 @@ $wrap.find('[data-stb-clear]').on('click', function (e) {
 });
 
 $(document).on('click', function (e) {
-    if (! $(e.target).closest($wrap).length) closePanel();
+    // isConnected 防线：本字段任何 handler 在事件派发途中重渲染 DOM 都会把 e.target 变孤儿，
+    // 孤儿节点 closest 必然为空，不能据此判定「点击了面板外」（同类问题的根治在渲染时机，此处兜底）
+    if (e.target.isConnected && ! $(e.target).closest($wrap).length) closePanel();
 });
 </script>
 @endif
