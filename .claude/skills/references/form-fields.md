@@ -142,6 +142,7 @@ $form->text('code')->inputmask(['mask' => '999-9999-9999']);
 | 方法 | 类 | 关键方法 |
 |------|----|---------|
 | `select($c,$l)` | Select | `options(array\|Closure\|Model\|url)` `groups([[...]])` `model($class,$id='id',$text='name')` `ajax($url,$id='id',$text='text')` `config($k,$v)` `disableClearButton()` `placeholder()` `when(...)` `load/loads(...)` |
+| `selectTabs($c,$l)` | SelectTabs | `groups([[...]])`/`options()` 别名 `placeholder()`，见「分组 Tab 选择器」 |
 | `multipleSelect($c,$l)` | MultipleSelect (extends Select) | 同 Select，值强制数组 |
 | `checkbox($c,$l)` | Checkbox (extends MultipleSelect) | `options()` `style($s)` `canCheckAll()` `inline(true)` `when('in'/'notIn',...)` |
 | `radio($c,$l)` | Radio | `options()` `inline(true)` `style($s)` `when('=','>','<',...)` |
@@ -160,6 +161,15 @@ $form->select('user_id')->options(User::class, 'id', 'name')->ajax('/api/users')
 $form->multipleSelect('tags')->options(['php'=>'PHP','js'=>'JS'])
     ->saving(fn($v) => json_encode($v))
     ->customFormat(fn($v) => json_decode($v, true) ?: []);
+```
+
+**selectTabs 分组 Tab 选择器（v3.0.29+）**：Select 的分组变体，面向「选项很多且有天然分组」（如小程序页面路径）。下拉面板顶部为分组 label 作为 tabs（放不下横向滚动），点 tab 切换该分组列表；搜索框非空时跨全部分组过滤、结果按分组显示小标题；单选。数据结构与 `Select::groups` 同构（支持 Closure 延迟求值，`options()` 为别名）。回填：编辑时按存的裸值反查分组、显示选项 label（附分组小徽标）并自动激活对应 tab；值在所有分组找不到时显示裸值本身（选项更新后旧值失效的兜底）；空值显示 placeholder，支持 hover 清空：
+
+```php
+$form->selectTabs('page', '页面路径')->groups([
+    ['label' => '默认分组', 'options' => ['pages/index/index' => 'index', ...]],
+    ['label' => '课程',     'options' => ['sub-packages/fithub/coach/courses' => '课程主页']],
+]);
 ```
 
 ## 六、日期时间类字段
