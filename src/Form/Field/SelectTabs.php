@@ -119,6 +119,20 @@ class SelectTabs extends Field
             'primary'      => Admin::color()->get('primary'),
         ]);
 
+        // 结构类并入元素 class：attributes 的 class 与字段选择器类必须合一，
+        // 若 blade 元素自带 class 会与 attributes 的 class 重复，浏览器按首个生效、字段类被丢，
+        // Dcat.init 选择器就匹配不到元素（初始化失效）。
+        // 本字段类的 class 要在 parent::render() 的 setDefaultClass 之前自己拼好（含选择器类）
+        $class = trim((string) $this->getElementClassString().' '.trim((string) ($this->attributes['class'] ?? '')));
+        $class = trim($class.' stb-field');
+        if ($selected !== '') {
+            $class .= ' has-value';
+        }
+        if (! empty($this->attributes['disabled'])) {
+            $class .= ' stb-disabled';
+        }
+        $this->attribute('class', $class);
+
         return parent::render();
     }
 }

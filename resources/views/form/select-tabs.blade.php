@@ -28,7 +28,8 @@
 .stb-option{display:flex;align-items:center;padding:6px 12px;font-size:13px;color:#333;cursor:pointer}
 .stb-option:hover{background:#f4f7fa}
 .stb-option.active{color:var(--stb-primary,#3c8dbc);font-weight:600}
-.stb-option .stb-check{margin-left:auto;padding-left:8px;font-weight:700}
+.stb-option .stb-check{display:none;margin-left:auto;padding-left:8px;font-weight:700}
+.stb-option.active .stb-check{display:inline}
 .stb-cat{padding:5px 12px 2px;font-size:11px;color:#98a1ae;background:#fafbfc}
 .stb-empty{padding:14px 12px;font-size:12px;color:#98a1ae;text-align:center}
 body.dark-mode .stb-control{background:#2a2e35;border-color:#4b515c}
@@ -50,12 +51,11 @@ body.dark-mode .stb-cat{color:#7d8492;background:#1f232a}
     <div class="{!! $viewClass['field'] !!}">
         @include('admin::form.error')
 
-        <div class="stb-field {{ $disabled ? 'stb-disabled' : '' }} {{ ($value !== '' && $value !== null) ? 'has-value' : '' }}"
-             style="--stb-primary:{{ $primary }}" {!! $attributes !!}>
+        <div style="--stb-primary:{{ $primary }}" {!! $attributes !!}>
             <div class="stb-control">
                 <span class="stb-text {{ $displayText === '' ? 'is-empty' : '' }}" data-stb-text
                       data-placeholder="{{ $placeholder }}">{{ $displayText !== '' ? $displayText : $placeholder }}</span>
-                @if($displayGroup !== '')<span class="stb-badge" data-stb-badge>{{ $displayGroup }}</span>@endif
+                <span class="stb-badge" data-stb-badge @if($displayGroup === '') style="display:none" @endif>{{ $displayGroup }}</span>
                 @if(! $disabled)
                     <span class="stb-clear" data-stb-clear>✕</span>
                     <span class="stb-caret">▾</span>
@@ -90,7 +90,7 @@ var $wrap = $this,
     $text = $wrap.find('[data-stb-text]'),
     $badge = $wrap.find('[data-stb-badge]'),
     groups = [],
-    active = -1,
+    active = {{ (int) $activeGroup }},
     flat = {};
 
 try { groups = JSON.parse($wrap.find('[data-stb-json]').text()); } catch (e) {}
@@ -109,16 +109,19 @@ function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
 function renderTabs() {
     var html = '';
     groups.forEach(function (g, gi) {
-        html += '<div class="stb-tab' + (gi === active ? ' active' : '') + '" data-gi="' + gi + '">' + esc(g.label) + '</div>';
+        html += '<div class="stb-tab' + (gi === active ? ' active' : '') + '" data-gi="' + gi + '">' + esc(g.label) + '<\/div>';
     });
     $tabs.html(html);
-    var $at = $tabs.find('.stb-tab.active');
-    if ($at.length) $tabs.scrollLeft($at[0].offsetLeft - $tabs.width() / 2 + $at.outerWidth() / 2);
+    // 激活 tab 滚入可视区；延迟到面板 show 之后执行（隐藏态 offsetLeft/width 均为 0）
+    setTimeout(function () {
+        var $at = $tabs.find('.stb-tab.active');
+        if ($at.length) $tabs.scrollLeft($at[0].offsetLeft - $tabs.width() / 2 + $at.outerWidth() / 2);
+    }, 0);
 }
 
 function optionHtml(v, label, gi) {
-    return '<div class="stb-option' + (String(v) === String(selected) ? ' active' : '') + '" data-v="' + esc(v) + '">'
-        + esc(label) + '<span class="stb-check">✓</span></div>';
+    return '<div class="stb-option' + (String(v) === String(selected) ? ' active' : '') + '" data-v="' + esc(v) + '" data-g="' + gi + '">'
+        + esc(label) + '<span class="stb-check">✓<\/span><\/div>';
 }
 
 function renderGroup(gi) {
@@ -127,7 +130,7 @@ function renderGroup(gi) {
     var g = groups[gi] || { label: '', options: {} },
         html = '';
     for (var v in g.options) html += optionHtml(v, g.options[v], gi);
-    $list.html(html || '<div class="stb-empty">该分组暂无选项</div>');
+    $list.html(html || '<div class="stb-empty">该分组暂无选项<\/div>');
 }
 
 function renderSearch(q) {
@@ -141,15 +144,21 @@ function renderSearch(q) {
                 chunk += optionHtml(v, options[v], gi);
             }
         }
-        if (chunk) html += '<div class="stb-cat">' + esc(g.label) + '</div>' + chunk;
+        if (chunk) html += '<div class="stb-cat">' + esc(g.label) + '<\/div>' + chunk;
     });
     renderTabs();
-    $list.html(html || '<div class="stb-empty">无匹配结果</div>');
+    $list.html(html || '<div class="stb-empty">无匹配结果<\/div>');
 }
 
-function setDisplay(value) {
+function setDisplay(value, fromGroup) {
     selected = String(value == null ? '' : value);
-    var hit = flat[selected];
+    // 同值可能出现在多个分组：点击时优先用所点分组的 label，否则回退首个出现的分组
+    var hit = null;
+    if (fromGroup !== undefined && groups[fromGroup] && groups[fromGroup].options[selected] !== undefined) {
+        hit = { label: String(groups[fromGroup].options[selected]), group: fromGroup };
+    } else {
+        hit = flat[selected];
+    }
     if (selected === '') {
         $text.text($text.attr('data-placeholder')).addClass('is-empty');
         $badge.text('').hide();
@@ -194,11 +203,13 @@ $search.on('input', function () {
 });
 
 $list.on('click', '.stb-option', function () {
-    var v = $(this).attr('data-v');
+    var $opt = $(this),
+        v = $opt.attr('data-v'),
+        g = Number($opt.attr('data-g'));
     $input.val(v).trigger('change');
-    setDisplay(v);
+    setDisplay(v, isNaN(g) ? undefined : g);
     $list.find('.stb-option').removeClass('active');
-    $(this).addClass('active');
+    $opt.addClass('active');
     closePanel();
 });
 
