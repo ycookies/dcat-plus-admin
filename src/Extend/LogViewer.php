@@ -597,8 +597,18 @@ TPL;
     {
         if ($type == 'txt') {
             $logs = preg_split('/(\r\n|\n)/', trim($raw), -1, PREG_SPLIT_NO_EMPTY);
+            if ($logs === false) {
+                // PCRE 限制兜底：explode 逐行（不会失败）
+                $logs = array_filter(explode("\n", trim($raw)), 'strlen');
+            }
         } else {
             $logs = preg_split('/\[(\d{4}(?:-\d{2}){2} \d{2}(?::\d{2}){2})\] (\w+)\.(\w+):((?:(?!{"exception").)*)?/', trim($raw), -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+
+            if ($logs === false) {
+                // 大日志文件/超长异常堆栈会触发 PCRE 回溯或 JIT 栈限制，preg_split 返回 false，
+                // 原 foreach(false) 直接 500——退化为逐行解析，产出与主路径一致的记录结构
+                return $this->parseLogLineByLine(trim($raw));
+            }
 
             foreach ($logs as $index => $log) {
                 if (preg_match('/^\d{4}/', $log)) {
@@ -641,6 +651,49 @@ TPL;
         }
 
         unset($logs);
+
+        return $parsed;
+    }
+
+    /**
+     * 逐行兜底解析（整段 preg_split 受 PCRE 限制失败时）：
+     * 日志头行开新条目，其余行并入堆栈，产出与主路径一致的 time/env/level/info/trace 结构。
+     */
+    protected function parseLogLineByLine($raw)
+    {
+        $parsed = [];
+        $current = null;
+        $lines = preg_split('/\r\n|\n/', $raw);
+        if ($lines === false) {
+            $lines = explode("\n", $raw);
+        }
+
+        foreach ($lines as $line) {
+            if (preg_match('/^\[(\d{4}(?:-\d{2}){2} \d{2}(?::\d{2}){2})\] (\w+)\.(\w+):(.*)$/', $line, $m)) {
+                if ($current !== null) {
+                    $parsed[] = $current;
+                }
+                $current = [
+                    'time' => $m[1],
+                    'env' => $m[2],
+                    'level' => $m[3],
+                    'info' => trim($m[4]),
+                    'trace' => '',
+                ];
+            } elseif ($current !== null && $line !== '') {
+                $current['trace'] .= ($current['trace'] === '' ? '' : "\n").$line;
+            }
+        }
+        if ($current !== null) {
+            $parsed[] = $current;
+        }
+
+        foreach ($parsed as &$p) {
+            $p['trace'] = $this->replaceRootPath(trim($p['trace']));
+        }
+        unset($p);
+
+        rsort($parsed);
 
         return $parsed;
     }
